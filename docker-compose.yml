@@ -1,0 +1,56 @@
+version: "3.8"
+
+services:
+
+  postgres:
+    image: postgres:15
+    container_name: rundeck-postgres
+    environment:
+      POSTGRES_USER: rundeck
+      POSTGRES_PASSWORD: rundeck
+      POSTGRES_DB: rundeck
+    volumes:
+      - rundeck-postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+
+  rundeck:
+    build: .
+    container_name: rundeck
+    depends_on:
+      - postgres
+    environment:
+      RUNDECK_GRAILS_URL: http://localhost:8090
+      RUNDECK_DATABASE_DRIVER: org.postgresql.Driver
+      RUNDECK_DATABASE_URL: jdbc:postgresql://postgres:5432/rundeck
+      RUNDECK_DATABASE_USERNAME: rundeck
+      RUNDECK_DATABASE_PASSWORD: rundeck
+      RUNDECK_SERVER_UUID: 550e8400-e29b-41d4-a716-446655440000
+    ports:
+      - "8090:4440"
+    volumes:
+      - rundeck-data:/home/rundeck/server/data
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.streamlit
+    container_name: ai-control-plane
+    env_file:
+      - .env
+    environment:
+      - PORT=8501
+    ports:
+      - "8501:8501"
+    volumes:
+      - .:/app:ro
+    depends_on:
+      - rundeck
+      - postgres
+    restart: unless-stopped
+
+volumes:
+  rundeck-postgres-data:
+  rundeck-data:

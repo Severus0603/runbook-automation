@@ -8,6 +8,41 @@ load_dotenv()
 BASE_URL = os.getenv("GROQ_BASE_URL")
 API_KEY  = os.getenv("GROQ_API_KEY")
 MODEL    = os.getenv("GROQ_MODEL")
+LLM_BACKEND = os.getenv("LLM_BACKEND", "groq").lower()
+LLAMA_MODEL_PATH = os.getenv("LLAMA_MODEL_PATH", "")
+
+
+def _llm_request(prompt: str, temperature: float = 0.1, max_tokens: int = 1024) -> str:
+    if LLM_BACKEND == "llama_cpp":
+        try:
+            from llama_cpp import Llama
+        except ImportError as exc:
+            raise ImportError(
+                "llama-cpp-python is required for LLM_BACKEND=llama_cpp. "
+                "Install it with `pip install llama-cpp-python`."
+            ) from exc
+        if not LLAMA_MODEL_PATH:
+            raise ValueError("LLAMA_MODEL_PATH must be set when using LLM_BACKEND=llama_cpp")
+        llm = Llama(model=LLAMA_MODEL_PATH)
+        result = llm.create(prompt=prompt, max_tokens=max_tokens, temperature=temperature)
+        return result["choices"][0]["text"].strip()
+
+    if LLM_BACKEND == "groq":
+        if not BASE_URL or not API_KEY or not MODEL:
+            raise ValueError("GROQ_BASE_URL, GROQ_API_KEY, and GROQ_MODEL must be set for Groq backend")
+        r = requests.post(
+            BASE_URL,
+            headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"},
+            json={"model": MODEL, "messages": [{"role": "user", "content": prompt}], "temperature": temperature},
+            timeout=120
+        )
+        if not r.ok:
+            print("Groq status:", r.status_code)
+            print("Groq body:", r.text[:2000])
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"].strip()
+
+    raise ValueError(f"Unsupported LLM_BACKEND={LLM_BACKEND}")
 
 
 def build_execution_brief(ticket: dict) -> str:
@@ -69,12 +104,7 @@ TICKETS WITH FULL CONTEXT:
 {json.dumps(summaries, indent=2)}
 """
 
-    r = requests.post(BASE_URL,
-        headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"},
-        json={"model": MODEL, "messages": [{"role": "user", "content": prompt}], "temperature": 0.1},
-        timeout=60)
-    r.raise_for_status()
-    content = r.json()["choices"][0]["message"]["content"].strip()
+    content = _llm_request(prompt, temperature=0.1, max_tokens=1024)
     if content.startswith("```"):
         content = content.split("```")[1]
         if content.startswith("json"): content = content[4:]
@@ -151,13 +181,7 @@ DEPLOYMENT CONTEXT:
 {user_prompt}{groups_instruction}{confluence_section}
 """
 
-    r = requests.post(BASE_URL,
-        headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"},
-        json={"model": MODEL, "messages": [{"role": "user", "content": prompt}], "temperature": 0.2},
-        timeout=120)
-    r.raise_for_status()
-
-    content = r.json()["choices"][0]["message"]["content"].strip()
+    content = _llm_request(prompt, temperature=0.2, max_tokens=1200)
     if content.startswith("```"):
         content = content.split("```")[1]
         if content.startswith("json"): content = content[4:]
@@ -252,13 +276,7 @@ def generate_go_no_go(plan: dict, test_cases: dict, sprint_summaries: list = Non
         "QA NOTES:\n" + qa_notes
     )
 
-    r = requests.post(BASE_URL,
-        headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"},
-        json={"model": MODEL, "messages": [{"role": "user", "content": prompt}], "temperature": 0.1},
-        timeout=60)
-    r.raise_for_status()
-
-    txt = r.json()["choices"][0]["message"]["content"].strip()
+    txt = _llm_request(prompt, temperature=0.1, max_tokens=1024)
     if txt.startswith("```"):
         txt = txt.split("```")[1]
         if txt.startswith("json"): txt = txt[4:]

@@ -4,3 +4,5 @@ requests
 python-dotenv
 pydantic
 pyyaml
+streamlit
+llama-cpp-python

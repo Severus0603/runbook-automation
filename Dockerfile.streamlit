@@ -1,0 +1,22 @@
+FROM python:3.10-slim
+
+# Install system dependencies
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git build-essential cmake libgomp1 libpq-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy project files
+COPY . /app
+
+# Upgrade pip and install Python dependencies
+RUN python -m pip install --upgrade pip setuptools wheel
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Expose Streamlit port
+ENV PORT=8501
+EXPOSE 8501
+
+# Run Streamlit app on container start
+CMD ["streamlit", "run", "streamlit_app.py", "--server.port=8501", "--server.address=0.0.0.0"]
